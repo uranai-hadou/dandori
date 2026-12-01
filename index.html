@@ -219,7 +219,7 @@ details.fold summary::after { content: "＋"; color: var(--muted); }
 details.fold[open] summary::after { content: "－"; }
 details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .donelog { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.donelog li { display: grid; grid-template-columns: 46px 24px minmax(0,1fr); gap: 8px; align-items: center; font-size: 14px; }
+.donelog li { display: grid; grid-template-columns: 46px 24px minmax(0,1fr) auto; gap: 8px; align-items: center; font-size: 14px; }
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .btn { border: 0; border-radius: 999px; padding: 9px 16px; font-weight: 700; font-size: 14px; }
 .btn.gold { background: var(--gold); color: var(--gold-ink); }
@@ -295,6 +295,11 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .upmeta { font-size: 12px; color: var(--muted); }
 .notebox { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 15px; color: var(--ink); resize: vertical; min-height: 64px; }
 .chip.memo { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.markbtn { border: 1px solid var(--gold); color: var(--gold); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.markbtn:hover { background: var(--surface-2); }
+.dumplist .markline { grid-column: 2 / -1; margin-top: -6px; }
+.markline { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--gold); text-align: left; overflow-wrap: anywhere; }
 .col { display: grid; gap: 16px; min-width: 0; }
 .waitside { background: var(--surface); border-radius: 16px; padding: 12px 14px; display: grid; gap: 10px; border: 1px solid var(--line); }
 .whead { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: none; border: 0; padding: 0; width: 100%; text-align: left; cursor: pointer; }
@@ -698,7 +703,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '11/22-1';
+const APP_VER = '12/01-1';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -727,7 +732,7 @@ function renderPlan(d) {
       ? '思いつくまま、どんどん書いてください。順番はこのあと決めます。別の日にやることは、右下の＋から日付を選んで入れられます。'
       : '思いついたら書いておきましょう。順番は当日の朝に決めます。'}</p></div></div>`;
     const all = [...list, ...fixed];
-    if (all.length) h += `<ul class="dumplist">${all.map(t => `<li class="${S.fresh === t.id ? 'fresh' : ''}"><button data-act="edit" data-id="${t.id}"><span class="dot"></span><span class="title">${esc(plain(t.title))}</span><span class="sub">${t.fromDaily ? '<span class="chip rt">毎日</span> ' : ''}${t.time ? `<span class="chip appt">${t.time}〜</span>` : ''}${t.date < d ? '<span class="carry">昨日から</span>' : ''}</span></button>${durSel(t)}${d > todayStr() ? `<button class="later" data-act="pullToday" data-id="${t.id}">今日やる</button>` : ''}</li>`).join('')}</ul><p class="note" style="text-align:left">右の時間は、かかりそうな時間の目安です。タップで変えられます。</p>`;
+    if (all.length) h += `<ul class="dumplist">${all.map(t => `<li class="${S.fresh === t.id ? 'fresh' : ''}"><button data-act="edit" data-id="${t.id}"><span class="dot"></span><span class="title">${esc(plain(t.title))}</span><span class="sub">${t.fromDaily ? '<span class="chip rt">毎日</span> ' : ''}${t.time ? `<span class="chip appt">${t.time}〜</span>` : ''}${t.date < d ? '<span class="carry">昨日から</span>' : ''}</span>${markLine(t)}</button>${durSel(t)}${d > todayStr() ? `<button class="later" data-act="pullToday" data-id="${t.id}">今日やる</button>` : ''}</li>`).join('')}</ul><p class="note" style="text-align:left">右の時間は、かかりそうな時間の目安です。タップで変えられます。</p>`;
     h += `<div class="dumpbox">
       <textarea id="dump-input" rows="4" placeholder="1行に1つずつ書いてください&#10;例）講座の構成を考える 90分&#10;　　確定申告の書類を集める&#10;　　新しい鑑定メニューの案出し" aria-label="やることを書き出す">${esc(S.draft[d] || '')}</textarea>
       <div class="row"><span>「60分」と書くと時間も入ります（なければ30分）</span><button class="btn small gold" data-act="dumpAdd">リストに入れる</button></div>
@@ -740,7 +745,7 @@ function renderPlan(d) {
     // 3. prioritise by dragging rows into place
     h += `<div class="step done"><span class="n">✓</span><div><h2>書き出し ${list.length + fixed.length}件</h2></div></div>`;
     h += `<div class="step"><span class="n">3</span><div><h2>優先順位をつける</h2><p>右の <b>⠿</b> を掴んで、大事なものを上へ動かしてください。上にあるものから先にやります。</p></div></div>`;
-    h += `<ol class="sortlist" id="sortPlan">${list.map((t, i) => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><span class="pos">${i + 1}</span><button class="info" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.date < d ? '<span class="sub"><span class="carry">昨日から</span></span>' : ''}</button>${durSel(t)}${GRIP}</li>`).join('')}</ol>`;
+    h += `<ol class="sortlist" id="sortPlan">${list.map((t, i) => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><span class="pos">${i + 1}</span><button class="info" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.date < d ? '<span class="sub"><span class="carry">昨日から</span></span>' : ''}${markLine(t)}</button>${durSel(t)}${GRIP}</li>`).join('')}</ol>`;
     h += `<div class="linkrow"><button class="textbtn" data-act="toDump">← 書き足す</button><span>タスクをタップすると、明日へ回したり消したりできます</span></div>`;
     h += laterHTML();
     h += fixedHTML;
@@ -764,7 +769,7 @@ function itemHTML(it, now, cur) {
   return `<li class="item${t.time ? ' appt' : ' flex'}${past ? ' past' : ''}${cur ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}" data-id="${t.id}">
     <div class="time mono">${fmt(it.start)}<small>${fmt(it.end)}</small></div>
     <button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button>
-    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span></button>${openBtn(t.title, t.note)}</div>${t.time ? '' : GRIP}
+    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span>${markLine(t)}</button>${(() => { const x = openBtn(t.title, t.note) + (t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : ''); return x ? `<span class="btns">${x}</span>` : ''; })()}</div>${t.time ? '' : GRIP}
   </li>`;
 }
 function routineCardHTML(P, k = 'am') {
@@ -816,7 +821,7 @@ function renderFlow(d) {
     const rtLog = (R, dn, label) => `<li><span class="mono muted">${hm(Math.max(...R.map(r => dn[r.id] || 0)))}</span><span class="rt-ico" aria-hidden="true">${LOOP_SVG}</span><span>${label}（${R.length}つ）</span></li>`;
     const rLog = (rAll ? rtLog(P.routines, P.rDone, '朝の固定タスク') : '') + (nAll ? rtLog(P.nights, P.nDone, '夜の固定タスク') : '');
     h += `<details class="fold"${P.isToday ? '' : ' open'}><summary>終わったこと（${P.done.length + P.calDone.length + (rAll ? 1 : 0) + (nAll ? 1 : 0)}）</summary><div class="inner"><ul class="donelog">${rLog}${[
-      ...P.done.map(t => ({ at: t.doneAt || 0, html: `<li><span class="mono muted">${hm(t.doneAt)}</span><button class="check on" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を未完了に戻す"></button><span>${esc(plain(t.title))}</span></li>` })),
+      ...P.done.map(t => ({ at: t.doneAt || 0, html: `<li><span class="mono muted">${hm(t.doneAt)}</span><button class="check on" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を未完了に戻す"></button><span>${esc(plain(t.title))}${t.fromDaily && t.mark ? `<span class="markline">しおり：${esc(t.mark)}</span>` : ''}</span>${t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : ''}</li>` })),
       ...P.calDone.map(c => ({ at: c.doneAt, html: `<li><span class="mono muted">${hm(c.doneAt)}</span><button class="check on" data-act="calToggle" data-cid="${esc(c.ev.id)}" aria-label="「${esc(c.ev.title)}」を未完了に戻す"></button><span>${esc(c.ev.title)}</span></li>` })),
     ].sort((a, b) => a.at - b.at).map(x => x.html).join('')}</ul></div></details>`;
   }
@@ -1295,6 +1300,28 @@ function toggleDone(id) {
   else if (!done && t.fromWait) { const { fromWait, ...rest } = t; putTask({ ...rest, done, doneAt: null, date: null, wait: true }); }
   else putTask({ ...t, done, doneAt: done ? Date.now() : null });
   if (done) toast('終わりました');
+  // Reading-type daily tasks: ask where you stopped, so tomorrow starts from there.
+  if (done && t.fromDaily && (lastMark(t) || /読む|読み/.test(t.title))) setTimeout(() => askMark(id), 120);
+}
+// ---------- bookmark (しおり) for daily fixed tasks: kept across days in settings.marks ----------
+const markKey = t => t && t.fromDaily ? 'd:' + t.fromDaily : '';
+const lastMark = t => { const k = markKey(t); return k ? (S.settings.marks || {})[k] : null; };
+const md = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}`; };
+function markLine(t) {
+  if (!t.fromDaily) return '';
+  if (t.mark) return `<span class="markline">しおり：${esc(t.mark)}</span>`;
+  const m = lastMark(t);
+  return m && m.text ? `<span class="markline">前回（${md(m.at)}）：${esc(m.text)}</span>` : '';
+}
+function askMark(id) {
+  const t = S.tasks.get(id), k = markKey(t); if (!k) return;
+  const m = lastMark(t), cur = t.mark || (m && m.text) || '';
+  const v = window.prompt(`「${plain(t.title)}」どこまでやりましたか？\n（例：○○さんの会話 3ページ目まで）`, cur);
+  if (v === null) return;
+  const text = v.trim();
+  putTask({ ...S.tasks.get(id), mark: text }, true);
+  S.settings = { ...S.settings, marks: { ...(S.settings.marks || {}), [k]: { text, at: Date.now() } } };
+  saveSettings(); toast(text ? 'しおりを挟みました' : 'しおりを外しました');
 }
 function dumpAdd(refocus) {
   const d0 = S.viewDate, inp = $('#dump-input');
@@ -1357,6 +1384,7 @@ $('#main').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const id = b.dataset.id, act = b.dataset.act, t0 = todayStr();
   if (act === 'toggle') toggleDone(id);
+  else if (act === 'mark') askMark(id);
   else if (act === 'edit') openSheet(id);
   else if (act === 'prev') { S.viewDate = addDays(S.viewDate, -1); render(); }
   else if (act === 'next') { S.view = 'today'; S.viewDate = addDays(S.viewDate, 1); render(); window.scrollTo(0, 0); }

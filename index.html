@@ -298,6 +298,8 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .markbtn { border: 1px solid var(--gold); color: var(--gold); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .markbtn:hover { background: var(--surface-2); }
+.dumplist .markbtn { display: block; width: auto; grid-column: 1 / -1; justify-self: start; margin: 0 0 10px 34px; padding: 5px 12px; border: 1px solid var(--gold); }
+.sortlist .markbtn { grid-column: 2; grid-row: 3; justify-self: start; margin-bottom: 6px; }
 .dumplist .markline { grid-column: 2 / -1; margin-top: -6px; }
 .markline { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--gold); text-align: left; overflow-wrap: anywhere; }
 .col { display: grid; gap: 16px; min-width: 0; }
@@ -703,7 +705,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/01-1';
+const APP_VER = '12/03-1';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -732,7 +734,7 @@ function renderPlan(d) {
       ? '思いつくまま、どんどん書いてください。順番はこのあと決めます。別の日にやることは、右下の＋から日付を選んで入れられます。'
       : '思いついたら書いておきましょう。順番は当日の朝に決めます。'}</p></div></div>`;
     const all = [...list, ...fixed];
-    if (all.length) h += `<ul class="dumplist">${all.map(t => `<li class="${S.fresh === t.id ? 'fresh' : ''}"><button data-act="edit" data-id="${t.id}"><span class="dot"></span><span class="title">${esc(plain(t.title))}</span><span class="sub">${t.fromDaily ? '<span class="chip rt">毎日</span> ' : ''}${t.time ? `<span class="chip appt">${t.time}〜</span>` : ''}${t.date < d ? '<span class="carry">昨日から</span>' : ''}</span>${markLine(t)}</button>${durSel(t)}${d > todayStr() ? `<button class="later" data-act="pullToday" data-id="${t.id}">今日やる</button>` : ''}</li>`).join('')}</ul><p class="note" style="text-align:left">右の時間は、かかりそうな時間の目安です。タップで変えられます。</p>`;
+    if (all.length) h += `<ul class="dumplist">${all.map(t => `<li class="${S.fresh === t.id ? 'fresh' : ''}"><button data-act="edit" data-id="${t.id}"><span class="dot"></span><span class="title">${esc(plain(t.title))}</span><span class="sub">${t.fromDaily ? '<span class="chip rt">毎日</span> ' : ''}${t.time ? `<span class="chip appt">${t.time}〜</span>` : ''}${t.date < d ? '<span class="carry">昨日から</span>' : ''}</span>${markLine(t)}</button>${durSel(t)}${d > todayStr() ? `<button class="later" data-act="pullToday" data-id="${t.id}">今日やる</button>` : ''}${markBtn(t)}</li>`).join('')}</ul><p class="note" style="text-align:left">右の時間は、かかりそうな時間の目安です。タップで変えられます。</p>`;
     h += `<div class="dumpbox">
       <textarea id="dump-input" rows="4" placeholder="1行に1つずつ書いてください&#10;例）講座の構成を考える 90分&#10;　　確定申告の書類を集める&#10;　　新しい鑑定メニューの案出し" aria-label="やることを書き出す">${esc(S.draft[d] || '')}</textarea>
       <div class="row"><span>「60分」と書くと時間も入ります（なければ30分）</span><button class="btn small gold" data-act="dumpAdd">リストに入れる</button></div>
@@ -745,7 +747,7 @@ function renderPlan(d) {
     // 3. prioritise by dragging rows into place
     h += `<div class="step done"><span class="n">✓</span><div><h2>書き出し ${list.length + fixed.length}件</h2></div></div>`;
     h += `<div class="step"><span class="n">3</span><div><h2>優先順位をつける</h2><p>右の <b>⠿</b> を掴んで、大事なものを上へ動かしてください。上にあるものから先にやります。</p></div></div>`;
-    h += `<ol class="sortlist" id="sortPlan">${list.map((t, i) => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><span class="pos">${i + 1}</span><button class="info" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.date < d ? '<span class="sub"><span class="carry">昨日から</span></span>' : ''}${markLine(t)}</button>${durSel(t)}${GRIP}</li>`).join('')}</ol>`;
+    h += `<ol class="sortlist" id="sortPlan">${list.map((t, i) => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><span class="pos">${i + 1}</span><button class="info" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.date < d ? '<span class="sub"><span class="carry">昨日から</span></span>' : ''}${markLine(t)}</button>${durSel(t)}${GRIP}${markBtn(t)}</li>`).join('')}</ol>`;
     h += `<div class="linkrow"><button class="textbtn" data-act="toDump">← 書き足す</button><span>タスクをタップすると、明日へ回したり消したりできます</span></div>`;
     h += laterHTML();
     h += fixedHTML;
@@ -1307,6 +1309,7 @@ function toggleDone(id) {
 const markKey = t => t && t.fromDaily ? 'd:' + t.fromDaily : '';
 const lastMark = t => { const k = markKey(t); return k ? (S.settings.marks || {})[k] : null; };
 const md = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const markBtn = t => t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : '';
 function markLine(t) {
   if (!t.fromDaily) return '';
   if (t.mark) return `<span class="markline">しおり：${esc(t.mark)}</span>`;

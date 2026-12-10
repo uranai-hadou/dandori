@@ -201,6 +201,9 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 details.routine { background: var(--surface); border-radius: 16px; padding: 12px 16px; }
 details.routine summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 details.routine summary::-webkit-details-marker { display: none; }
+details.routine summary::after { content: "▾ 一覧"; font-size: 12px; color: var(--gold); white-space: nowrap; align-self: center; }
+details.routine[open] summary::after { content: "▴ 閉じる"; }
+details.routine summary .rt-s { margin-left: auto; }
 .rt-h { font-family: var(--f-display); font-size: 17px; font-weight: 700; }
 .rt-s { font-size: 12.5px; color: var(--muted); }
 .rt-s.ok { color: var(--ok); font-weight: 700; }
@@ -361,7 +364,7 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 .wlist { list-style: none; margin: 0; padding: 0; display: grid; }
 .wlist { min-height: 8px; }
 .wlist:empty { min-height: 46px; border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; }
-.wlist:empty::before { content: "ここに ⠿ で掴んで置けます"; font-size: 12px; color: var(--muted); }
+.wlist:empty::before { content: "まだありません"; font-size: 12px; color: var(--muted); }
 .wlist li { display: grid; grid-template-columns: 26px minmax(0,1fr) auto 32px; gap: 6px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
 .wlist li:first-child { border-top: 0; }
 .wlist .check { width: 22px; height: 22px; }
@@ -372,7 +375,8 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 .wadd { display: flex; gap: 6px; }
 .wadd input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; font-size: 15px; color: var(--ink); }
 @media (min-width: 980px) {
-  .wrap { max-width: 1000px; grid-template-columns: minmax(0,1fr) 300px; align-items: start; column-gap: 28px; }
+  .wrap { max-width: 1000px; }
+  .wrap.withwait { grid-template-columns: minmax(0,1fr) 300px; align-items: start; column-gap: 28px; }
   .col { grid-column: 1; grid-row: 1; }
   .waitside { grid-column: 2; grid-row: 1; position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 130px); overflow-y: auto; }
   .whead { cursor: default; }
@@ -766,7 +770,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/10-4';
+const APP_VER = '12/10-5';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -840,7 +844,8 @@ function routineCardHTML(P, k = 'am') {
   if (!R.length) return '';
   const doneN = R.length - open.length, all = !open.length;
   const when = k === 'pm' ? `${esc(S.settings.nightStart || '22:00')}から・` : '';
-  return `<details class="routine" id="${RK[k].box}"${all ? '' : ' open'}>
+  // Folded by default to save space; tap the bar to see the list. The open/closed choice is remembered.
+  return `<details class="routine" id="${RK[k].box}"${(S.rtOpen || {})[k] ? ' open' : ''}>
     <summary><span class="rt-h">${RK[k].label}</span><span class="rt-s mono${all ? ' ok' : ''}">${all ? 'すべて完了' : `${when}${doneN}/${R.length}・残り${durTxt(sum(open, r => r.dur || 10))}`}</span></summary>
     <ul class="rlist" id="rtsort-card-${k}" data-k="${k}">${R.map(r => { const on = !!dn[r.id]; return `<li class="${on ? 'done' : ''}" data-rid="${esc(r.id)}"><button class="check${on ? ' on' : ''}" data-act="rtToggle" data-k="${k}" data-rid="${esc(r.id)}" aria-label="「${esc(r.title)}」を${on ? '未完了に戻す' : '完了にする'}"></button><span class="title">${esc(plain(r.title))} ${openBtn(r.title)}</span><span class="mono">${durTxt(r.dur || 10)}</span>${R.length > 1 ? GRIP : '<span></span>'}</li>`; }).join('')}</ul>
   </details>`;
@@ -863,7 +868,7 @@ function doneHTML(P) {
 function renderLog() {
   const t0 = todayStr(), P = planDay(t0), later = laterList();
   let h = `<div class="intro"><h1>今日の記録</h1><p class="lead" style="margin:4px 0 0;color:var(--muted)">${dateLabel(t0)}</p></div>`;
-  if (!doneCount(P) && !later.length) return h + `<div class="empty"><b>まだ記録はありません</b><span>終わったことと、明日に回したことがここに出ます。</span></div>`;
+  if (!doneCount(P) && !later.length) return h + `<div class="empty"><b>まだ記録はありません</b><span>終わったこと・明日に回したことがここに出ます。タイミング待ちもこのページにあります。</span></div>`;
   h += doneHTML(P);
   if (later.length) h += `<section class="panel"><h3>明日に回したこと（${later.length}）</h3><ul class="laterlist">${later.map(t => `<li><span class="title">${esc(t.title)}${t.time ? ` <span class="chip appt">${t.time}〜</span>` : ''}</span><span class="sub">${durTxt(t.dur || 30)}</span><button class="btn small gold" data-act="pullToday" data-id="${t.id}">今日やる</button></li>`).join('')}</ul></section>`;
   return h;
@@ -959,9 +964,9 @@ function renderFlow(d) {
   if (P.overflow.length) {
     h += `<div class="notice"><div><b>締め切り（${esc(S.settings.dayEnd)}）までに入りきらないことがあります。</b></div><ul>${P.overflow.map(t => `<li>${esc(t.title)}（${durTxt(t.dur || 30)}）</li>`).join('')}</ul><div class="acts"><button class="btn small gold" data-act="overflowTmr">まとめて明日へ</button></div></div>`;
   }
-  const doneN = doneCount(P), laterN = P.isToday ? laterList().length : 0;
+  const doneN = doneCount(P), laterN = P.isToday ? laterList().length : 0, waitN = P.isToday ? [...S.tasks.values()].filter(isWait).length : 0;
   if (!P.isToday) h += doneHTML(P, true);
-  else if (doneN || laterN) h += `<button class="loglink" data-act="goLog"><span>${doneN ? `終わったこと <b>${doneN}</b>` : ''}${doneN && laterN ? '・' : ''}${laterN ? `明日に回したこと <b>${laterN}</b>` : ''}</span><span>記録を見る →</span></button>`;
+  else if (doneN || laterN || waitN) h += `<button class="loglink" data-act="goLog"><span>${[doneN ? `終わったこと <b>${doneN}</b>` : '', laterN ? `明日に回したこと <b>${laterN}</b>` : '', waitN ? `タイミング待ち <b>${waitN}</b>` : ''].filter(Boolean).join('・')}</span><span>記録を見る →</span></button>`;
   if (P.isToday) h += `<div class="btnrow"><button class="btn soft" data-act="replan">順番を変える</button><button class="btn soft" data-act="next">明日の準備をする →</button></div>`;
   h += modeLine();
   return h;
@@ -1063,6 +1068,7 @@ function renderSettings() {
 function render() {
   const main = $('#main'), a = document.activeElement;
   if (S.dragging || (a && main.contains(a) && a.matches('input, select, textarea'))) { S.pendingRender = true; return; }
+  main.classList.toggle('withwait', S.view === 'log');
   main.innerHTML = waitPanelHTML() + '<div class="col">' + importNotice() + (S.view === 'settings' ? renderSettings() : S.view === 'upcoming' ? renderUpcoming() : S.view === 'log' ? renderLog() : renderToday()) + '</div>';
   wireDrag();
   const qr = document.getElementById('joinQR');
@@ -1257,20 +1263,24 @@ function pullToday(id) {
   S.fresh = id; putTask({ ...t, date: t0, order: nextOrder(t0) });
   toast(dayDoc(t0).started ? '今日の最後に入れました。⠿ を掴めば好きな位置に動かせます' : '今日のやることに入れました');
 }
-$('#main').addEventListener('toggle', e => { if (e.target.id === 'laterFold') S.laterOpen = e.target.open; }, true);
+$('#main').addEventListener('toggle', e => {
+  if (e.target.id === 'laterFold') S.laterOpen = e.target.open;
+  for (const k of ['am', 'pm']) if (e.target.id === RK[k].box) S.rtOpen = { ...(S.rtOpen || {}), [k]: e.target.open };
+}, true);
 
 // ---------- timing-dependent tasks ----------
 // Things that wait on someone else (a call when they are free, a reply before starting).
 // They have no date and no priority; they sit in their own panel until done or pulled in.
 const isWait = t => t.wait && !t.date && !t.done;
 function waitPanelHTML() {
-  if (S.view === 'settings') return '';
+  // Shown on the 記録 page only, so the today screen holds nothing but today's tasks.
+  if (S.view !== 'log') return '';
   const list = [...S.tasks.values()].filter(isWait).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  return `<aside class="waitside${S.waitOpen ? ' open' : ''}" aria-label="タイミング待ち">
+  return `<aside class="waitside open" aria-label="タイミング待ち">
     <button class="whead" data-act="waitFold"><span><b>タイミング待ち</b><span class="cnt">${list.length}件</span></span></button>
     <div class="wbody">
-      <p class="wlead">相手の都合や連絡しだいで動くこと。優先順位はつけず、ここに置いておきます。⠿ を掴んで、今日のやることとの間で行き来できます。</p>
-      <ul class="wlist" id="waitList">${list.map(t => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="wt" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.note ? `<span class="upnote">${esc(t.note)}</span>` : ''}</button><button class="later" data-act="waitNow" data-id="${t.id}">今やる</button>${GRIP}</li>`).join('')}</ul>
+      <p class="wlead">相手の都合や連絡しだいで動くこと。優先順位はつけず、ここに置いておきます。動けるようになったら「今やる」で今日のやることに入ります。</p>
+      <ul class="wlist" id="waitList">${list.map(t => `<li data-id="${t.id}"${S.fresh === t.id ? ' class="fresh"' : ''}><button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="wt" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span>${t.note ? `<span class="upnote">${esc(t.note)}</span>` : ''}</button><button class="later" data-act="waitNow" data-id="${t.id}">今やる</button><span></span></li>`).join('')}</ul>
       <div class="wadd"><input id="wait-add" value="${esc(S.draft.wait || '')}" placeholder="例：伊藤さんに電話（夕方なら出られる）" aria-label="タイミング待ちを追加"><button class="btn small gold" data-act="waitAdd">追加</button></div>
     </div>
   </aside>`;
@@ -1655,7 +1665,7 @@ $('#main').addEventListener('click', e => {
     render(); toast('サンプルを消しました');
   }
   else if (act === 'rtToggle') toggleRoutine(S.viewDate, b.dataset.rid, b.dataset.k || 'am');
-  else if (act === 'rtJump') { const el = document.getElementById(RK[b.dataset.k || 'am'].box); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  else if (act === 'rtJump') { const el = document.getElementById(RK[b.dataset.k || 'am'].box); if (el) { S.rtOpen = { ...(S.rtOpen || {}), [b.dataset.k || 'am']: true }; el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   else if (act === 'rtEdit') { S.view = 'settings'; render(); const el = document.getElementById(RK[b.dataset.k || 'am'].panel); if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); }
   else if (act === 'rtAdd') addRoutine(b.dataset.k || 'am');
   else if (act === 'rtDel') { const k = b.dataset.k || 'am'; if (k === 'day') syncDaily(b.dataset.rid, null); S.settings = { ...S.settings, [RK[k].key]: routinesOf(k).filter(r => r.id !== b.dataset.rid) }; saveSettings(); }

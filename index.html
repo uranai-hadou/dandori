@@ -298,6 +298,14 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .markbtn { border: 1px solid var(--gold); color: var(--gold); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .markbtn:hover { background: var(--surface-2); }
+.parbtn { border: 1px dashed var(--line); color: var(--muted); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.parbtn:hover { border-color: var(--gold); color: var(--gold); }
+.parbtn.on { border-style: solid; }
+.pargroup { list-style: none; border: 1.5px solid var(--gold); border-radius: 16px; padding: 8px; display: grid; gap: 6px; background: var(--gold-soft); }
+.pargroup .par-h { display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--gold); }
+.pargroup .par-h b { flex: 1; }
+.pargroup .par-lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+@media (min-width: 760px) { .pargroup .par-lanes { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); } }
 .dumplist .markbtn { display: block; width: auto; grid-column: 1 / -1; justify-self: start; margin: 0 0 10px 34px; padding: 5px 12px; border: 1px solid var(--gold); }
 .sortlist .markbtn { grid-column: 2; grid-row: 3; justify-self: start; margin-bottom: 6px; }
 .dumplist .markline { grid-column: 2 / -1; margin-top: -6px; }
@@ -659,13 +667,23 @@ function planDay(d) {
     if (at !== undefined) { busy.push({ routine: true, t: { id: '__routine' }, start: at, end: at + dur }); cursor = at + dur + buf; }
   }
   const overflow = [];
+  let lead = null;
   for (const t of [...S.tasks.values()].filter(t => !t.done && !t.time && t.date === d).sort(byOrder)) {
-    const dur = t.dur || 30, at = overflow.length ? undefined : fit(dur, cursor);
+    const dur = t.dur || 30;
+    // "同時に進める": starts together with the task before it (e.g. work while waiting on something else).
+    if (t.par && lead && !overflow.length) {
+      const at = lead.start, end = at + dur;
+      if (end <= dayEnd && busy.filter(b => b.fixed || b.routine).every(b => at >= b.end + buf || end + buf <= b.start)) {
+        busy.push({ t, start: at, end, group: lead.group }); cursor = Math.max(cursor, end + buf); continue;
+      }
+    }
+    const at = overflow.length ? undefined : fit(dur, cursor);
     if (at === undefined) { overflow.push(t); continue; }
-    busy.push({ t, start: at, end: at + dur }); cursor = at + dur + buf;
+    lead = { t, start: at, end: at + dur, group: t.id };
+    busy.push(lead); cursor = at + dur + buf;
   }
   const done = [...S.tasks.values()].filter(t => t.done && t.date === d).sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
-  return { items: busy.sort((a, b) => a.start - b.start), overflow, done, isToday, routines, rDone, rOpen, nights, nDone, nOpen, allDay: cal.allDay, calDone };
+  return { items: busy.sort((a, b) => a.start - b.start || (a.group && a.group === b.group ? (a.t.order ?? 0) - (b.t.order ?? 0) : 0)), overflow, done, isToday, routines, rDone, rOpen, nights, nDone, nOpen, allDay: cal.allDay, calDone };
 }
 
 // ---------- moon ----------
@@ -705,7 +723,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/03-1';
+const APP_VER = '12/10-1';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -766,12 +784,12 @@ function routineRowHTML(it, P, cur) {
     <button class="body" data-act="rtJump" data-k="${k}"><span class="title">${RK[k].label}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}<span class="chip rt">残り${open.length}つ</span><span class="chip">${durTxt(it.end - it.start)}</span></span></button>
   </li>`;
 }
-function itemHTML(it, now, cur) {
+function itemHTML(it, now, cur, o = {}) {
   const t = it.t, past = now != null && it.fixed && it.end <= now;
   return `<li class="item${t.time ? ' appt' : ' flex'}${past ? ' past' : ''}${cur ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}" data-id="${t.id}">
     <div class="time mono">${fmt(it.start)}<small>${fmt(it.end)}</small></div>
     <button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button>
-    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span>${markLine(t)}</button>${(() => { const x = openBtn(t.title, t.note) + (t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : ''); return x ? `<span class="btns">${x}</span>` : ''; })()}</div>${t.time ? '' : GRIP}
+    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span>${markLine(t)}</button>${(() => { const x = openBtn(t.title, t.note) + (t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : '') + (o.parBtn ? `<button class="parbtn${t.par ? ' on' : ''}" data-act="par" data-id="${t.id}">${t.par ? '同時をやめる' : '⇉ 前と同時に'}</button>` : ''); return x ? `<span class="btns">${x}</span>` : ''; })()}</div>${t.time || o.noGrip ? '' : GRIP}
   </li>`;
 }
 function routineCardHTML(P, k = 'am') {
@@ -794,16 +812,34 @@ function renderFlow(d) {
   h += `<div class="section-h"><h3>${P.isToday ? 'この順番で進めます' : 'この日の流れ'}</h3>${finish != null ? `<span class="label">終わる見込み <span class="mono">${fmt(finish)}</span></span>` : ''}</div>`;
   h += allDayHTML(P.allDay || []);
   if (calOn()) h += `<div class="linkrow"><span>${S.cal[d] && S.cal[d].at ? `Googleカレンダー ${hm(S.cal[d].at)}に読み込み${S.cal[d].failed ? '（失敗・前回の内容を表示中）' : ''}` : 'Googleカレンダーを読み込み中…'}</span><button class="textbtn" data-act="calRefresh">予定を更新</button></div>`;
-  if (P.items.length) h += `<p class="note" style="text-align:left;margin-top:-8px">⠿ を掴むと順番を入れ替えられます。開始時刻やかかる時間は、タスクをタップすると変えられます。</p>`;
+  if (P.items.length) h += `<p class="note" style="text-align:left;margin-top:-8px">⠿ を掴むと順番を入れ替えられます。開始時刻やかかる時間は、タスクをタップすると変えられます。待ち時間がある作業の横で進めたいものは「⇉ 前と同時に」を押すと、ひとつ前のやることと同じ時間に並びます。</p>`;
   if (!P.items.length) {
     h += `<div class="empty"><b>${P.done.length ? '今日のやることは、すべて終わりました' : 'やることはまだありません'}</b><span>${P.done.length ? 'おつかれさまでした。明日の準備をしておきましょう。' : '下の＋から追加すると、この一覧の最後に入ります。'}</span></div>`;
   } else {
     const curIdx = P.isToday ? P.items.findIndex(i => i.end > now) : -1;
-    let rows = '', nowDone = now == null;
-    P.items.forEach((it, i) => {
-      if (!nowDone && it.start >= now) { rows += `<li class="nowline"><span class="time mono">${fmt(now)}</span><span class="bar"></span></li>`; nowDone = true; }
-      const cur = i === curIdx ? (it.start <= now ? 'いまここ' : '次はこれ') : '';
-      rows += it.routine ? routineRowHTML(it, P, cur) : it.cal ? calRowHTML(it, now, cur) : itemHTML(it, now, cur);
+    const curGroup = curIdx >= 0 ? P.items[curIdx].group : null;
+    const curOf = (it, i) => {
+      if (!P.isToday) return '';
+      if (it.start <= now && it.end > now) return 'いまここ';
+      if (i === curIdx || (curGroup && it.group === curGroup && it.end > now)) return it.start <= now ? 'いまここ' : '次はこれ';
+      return '';
+    };
+    // Tasks that run at the same time are shown side by side in one block.
+    const blocks = [];
+    P.items.forEach((it, i) => { const last = blocks[blocks.length - 1]; if (it.group && last && last.group === it.group) last.list.push([it, i]); else blocks.push({ group: it.group, list: [[it, i]] }); });
+    let rows = '', nowDone = now == null, flexSeen = false;
+    blocks.forEach(b => {
+      const [it0] = b.list[0];
+      if (!nowDone && it0.start >= now) { rows += `<li class="nowline"><span class="time mono">${fmt(now)}</span><span class="bar"></span></li>`; nowDone = true; }
+      if (b.list.length > 1) {
+        const end = Math.max(...b.list.map(([x]) => x.end));
+        rows += `<li class="pargroup"><div class="par-h"><span class="mono">${fmt(it0.start)}〜${fmt(end)}</span><b>同時に進める（${b.list.length}つ）</b>${GRIP}</div><ul class="par-lanes">${b.list.map(([x, i], k) => itemHTML(x, now, curOf(x, i), { noGrip: true, parBtn: k > 0 })).join('')}</ul></li>`;
+        flexSeen = true; return;
+      }
+      const cur = curOf(it0, b.list[0][1]);
+      const isFlex = !it0.routine && !it0.cal && !it0.t.time;
+      rows += it0.routine ? routineRowHTML(it0, P, cur) : it0.cal ? calRowHTML(it0, now, cur) : itemHTML(it0, now, cur, { parBtn: isFlex && flexSeen });
+      if (isFlex) flexSeen = true;
     });
     h += `<ol class="timeline" id="sortFlow">${rows}</ol>`;
   }
@@ -1277,7 +1313,7 @@ function wireDrag() {
     },
   };
   const plan = document.getElementById('sortPlan'); if (plan) Sortable.create(plan, opts);
-  const flow = document.getElementById('sortFlow'); if (flow) Sortable.create(flow, { ...opts, draggable: '.item.flex' });
+  const flow = document.getElementById('sortFlow'); if (flow) Sortable.create(flow, { ...opts, draggable: '.item.flex, .pargroup' });
   const wl = document.getElementById('waitList');
   if (wl && S.view === 'today' && (plan || flow)) Sortable.create(wl, { ...opts, sort: false });
   // Fixed tasks (morning / night / daily): dragging saves the order itself, so it stays the same every day.
@@ -1388,6 +1424,7 @@ $('#main').addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act, t0 = todayStr();
   if (act === 'toggle') toggleDone(id);
   else if (act === 'mark') askMark(id);
+  else if (act === 'par') { const t = S.tasks.get(id); if (t) { S.fresh = id; putTask({ ...t, par: !t.par }); toast(t.par ? '同時をやめて、前のやることの後に並べました' : 'ひとつ前のやることと同時に進めます'); } }
   else if (act === 'edit') openSheet(id);
   else if (act === 'prev') { S.viewDate = addDays(S.viewDate, -1); render(); }
   else if (act === 'next') { S.view = 'today'; S.viewDate = addDays(S.viewDate, 1); render(); window.scrollTo(0, 0); }

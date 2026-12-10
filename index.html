@@ -304,6 +304,9 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .g-tick span { position: absolute; right: 6px; top: -8px; font-size: 11.5px; color: var(--muted); }
 .gcols { position: relative; }
 .glanes { display: grid; grid-template-columns: repeat(var(--nl), minmax(0,1fr)); gap: 6px; }
+.glane.extra { display: none; }
+body.drag-on .glane.extra { display: block; }
+body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr)); }
 .glane-h { height: 22px; margin-bottom: 4px; font-size: 11.5px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glane-b { position: relative; border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 95px, var(--line) 95px, var(--line) 96px); background-position: 0 0; box-sizing: border-box; border: 1px dashed var(--line); }
 .glane:first-child .glane-b { border-color: transparent; }
@@ -704,8 +707,10 @@ function planDay(d) {
   const fitL = (dur, from, lane) => { const rel = busy.filter(b => b.lane === undefined || b.lane === lane);
     return [from, ...rel.map(b => b.end + buf)].filter(c => c >= from).sort((a, b) => a - b)
       .find(c => c + dur <= dayEnd && rel.every(b => c >= b.end + buf || c + dur + buf <= b.start)); };
-  for (const t of [...S.tasks.values()].filter(t => !t.done && !t.time && t.date === d).sort(byOrder)) {
-    const dur = t.dur || 30, lane = laneOf(t);
+  const flexL = [...S.tasks.values()].filter(t => !t.done && !t.time && t.date === d).sort(byOrder);
+  const usedL = [...new Set(flexL.map(laneOf))].sort((a, b) => a - b); // empty lanes are skipped
+  for (const t of flexL) {
+    const dur = t.dur || 30, lane = usedL.indexOf(laneOf(t));
     const at = laneFull[lane] ? undefined : fitL(dur, laneCur[lane] ?? cursor, lane);
     if (at === undefined) { overflow.push(t); laneFull[lane] = true; continue; }
     busy.push({ t, start: at, end: at + dur, lane }); laneCur[lane] = at + dur + buf;
@@ -751,7 +756,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/10-2';
+const APP_VER = '12/10-3';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -835,7 +840,8 @@ const GSC = 1.6; // px per minute
 function gridHTML(P, now) {
   const items = P.items; if (!items.length) return '';
   const lanesUsed = Math.max(0, ...items.filter(i => i.lane !== undefined).map(i => i.lane));
-  const nl = Math.min(MAX_LANES, Math.max(2, lanesUsed + 2));
+  // Only lanes in use are shown; one empty lane appears while dragging, to start a new parallel lane.
+  const used = lanesUsed + 1, nl = Math.min(MAX_LANES, used + 1);
   let top = Math.min(...items.map(i => i.start)); if (now != null) top = Math.min(top, now);
   top = Math.floor(top / 60) * 60;
   const bottom = Math.ceil((Math.max(...items.map(i => i.end)) + 30) / 60) * 60;
@@ -855,11 +861,11 @@ function gridHTML(P, now) {
   for (let L = 0; L < nl; L++) {
     let pos = top, col = '';
     items.filter(i => i.lane === L).forEach(it => { if (it.start > pos) col += `<div class="gsp" style="height:${y(it.start) - y(pos)}px"></div>`; col += blk(it); pos = it.end; });
-    lanes += `<div class="glane" data-lane="${L}"><div class="glane-h">${L ? `列${L + 1}（同時に進める）` : '列1'}</div><div class="glane-b" data-lane="${L}" style="min-height:${H}px">${col}</div></div>`;
+    lanes += `<div class="glane${L >= used ? ' extra' : ''}" data-lane="${L}"><div class="glane-h">${L ? `列${L + 1}（同時に進める）` : '列1'}</div><div class="glane-b" data-lane="${L}" style="min-height:${H}px">${col}</div></div>`;
   }
   const fixed = items.filter(i => i.lane === undefined).map(blk).join('');
   const nowLine = now != null && now >= top && now <= bottom ? `<div class="g-now" style="top:${y(now)}px"><span class="mono">${fmt(now)}</span></div>` : '';
-  return `<div class="gwrap"><div class="gaxis" style="height:${H}px">${axis}</div><div class="gcols" style="--nl:${nl}"><div class="glanes">${lanes}</div><div class="gfixed" style="height:${H}px">${fixed}</div>${nowLine}</div></div>`;
+  return `<div class="gwrap"><div class="gaxis" style="height:${H}px">${axis}</div><div class="gcols" style="--nl:${used};--nl2:${nl}"><div class="glanes">${lanes}</div><div class="gfixed" style="height:${H}px">${fixed}</div>${nowLine}</div></div>`;
 }
 const flowView = () => { try { return localStorage.getItem('dandori.flowView') || 'grid'; } catch (e) { return 'grid'; } };
 // The day after "start": one timed list
@@ -1357,8 +1363,13 @@ function laneDrop(e) {
     const ln = +col.dataset.lane;
     [...col.querySelectorAll('.gb.flex[data-id]')].forEach((el, k) => { const x = S.tasks.get(el.dataset.id); const o = k * MAX_LANES + ln; if (x && !x.time && (x.order !== o || laneOf(x) !== ln)) putTask({ ...x, order: o, lane: ln, par: false }, true); });
   });
+  // Close up empty lanes so no blank column is left behind.
+  const d = S.viewDate, flex = [...S.tasks.values()].filter(x => !x.done && !x.time && x.date === d);
+  const usedL = [...new Set(flex.map(laneOf))].sort((a, b) => a - b);
+  flex.forEach(x => { const nl = usedL.indexOf(laneOf(x)); if (nl !== laneOf(x)) putTask({ ...x, lane: nl, par: false }, true); });
   S.fresh = id; S.pendingRender = false; render();
-  toast(e.from !== e.to && e.from.classList.contains('glane-b') ? (L ? `列${L + 1}に移しました（同時に進めます）` : '列1に戻しました') : e.from.id === 'waitList' ? 'やることに入れました' : '順番を入れ替えました');
+  const fl = S.tasks.get(id) ? laneOf(S.tasks.get(id)) : L;
+  toast(e.from !== e.to && e.from.classList.contains('glane-b') ? (fl ? `列${fl + 1}に移しました（同時に進めます）` : '列1に移しました') : e.from.id === 'waitList' ? 'やることに入れました' : '順番を入れ替えました');
 }
 function applyDomOrder(el) {
   const d = S.viewDate, ids = [...el.querySelectorAll('[data-id]')].filter(x => x.matches('li')).map(x => x.dataset.id);

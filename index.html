@@ -305,8 +305,8 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .gcols { position: relative; }
 .glanes { display: grid; grid-template-columns: repeat(var(--nl), minmax(0,1fr)); gap: 6px; }
 .glane-h { height: 22px; margin-bottom: 4px; font-size: 11.5px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glane-b { position: relative; border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 95px, var(--line) 95px, var(--line) 96px); background-position: 0 0; outline: 1px dashed var(--line); outline-offset: -1px; }
-.glane:first-child .glane-b { outline: none; }
+.glane-b { position: relative; border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 95px, var(--line) 95px, var(--line) 96px); background-position: 0 0; box-sizing: border-box; border: 1px dashed var(--line); }
+.glane:first-child .glane-b { border-color: transparent; }
 .gsp { pointer-events: none; }
 .gb { box-sizing: border-box; margin-bottom: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--gold); padding: 4px 6px; display: flex; gap: 6px; align-items: flex-start; overflow: hidden; font-size: 13px; line-height: 1.3; touch-action: pan-y; }
 .gb.flex { cursor: grab; }

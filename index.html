@@ -298,6 +298,35 @@ details.fold .inner { margin-top: 10px; display: grid; gap: 10px; }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .markbtn { border: 1px solid var(--gold); color: var(--gold); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .markbtn:hover { background: var(--surface-2); }
+.gwrap { display: grid; grid-template-columns: 46px minmax(0,1fr); gap: 0; margin: 4px 0 12px; }
+.gaxis { position: relative; margin-top: 26px; }
+.g-tick { position: absolute; left: 0; right: 0; height: 0; }
+.g-tick span { position: absolute; right: 6px; top: -8px; font-size: 11.5px; color: var(--muted); }
+.gcols { position: relative; }
+.glanes { display: grid; grid-template-columns: repeat(var(--nl), minmax(0,1fr)); gap: 6px; }
+.glane-h { height: 22px; margin-bottom: 4px; font-size: 11.5px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glane-b { position: relative; border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 95px, var(--line) 95px, var(--line) 96px); background-position: 0 0; outline: 1px dashed var(--line); outline-offset: -1px; }
+.glane:first-child .glane-b { outline: none; }
+.gsp { pointer-events: none; }
+.gb { box-sizing: border-box; margin-bottom: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--gold); padding: 4px 6px; display: flex; gap: 6px; align-items: flex-start; overflow: hidden; font-size: 13px; line-height: 1.3; touch-action: pan-y; }
+.gb.flex { cursor: grab; }
+.gb .check { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.gb .gbody { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; display: grid; gap: 1px; }
+.gb .gt { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+.gb .gm { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gb.tiny { padding-top: 1px; padding-bottom: 1px; align-items: center; }
+.gb.tiny .gt { -webkit-line-clamp: 1; font-size: 12px; } .gb.tiny .gm, .gb.tiny .meet, .gb.tiny .open { display: none; }
+.gb .meet, .gb .open { font-size: 11px; padding: 2px 8px; }
+.gb.cur { box-shadow: 0 0 0 2px var(--gold); }
+.gb.past { opacity: .55; }
+.gb.fresh { box-shadow: 0 0 0 2px var(--gold); }
+.gfixed { position: absolute; left: 0; right: 0; top: 26px; pointer-events: none; }
+.gfixed .gb { position: absolute; left: 0; right: 0; pointer-events: auto; border-left-color: var(--indigo); background: var(--indigo-soft); }
+.gfixed .gb.routine { border-left-color: var(--ok, #4f9a6a); background: var(--ok-soft); }
+.g-now { position: absolute; left: -46px; right: 0; height: 0; border-top: 2px solid var(--warn); margin-top: 26px; z-index: 3; pointer-events: none; }
+.g-now span { position: absolute; left: 0; top: -9px; font-size: 11px; font-weight: 700; color: var(--warn); background: var(--bg); padding: 0 2px; }
+.chip.lane { background: var(--gold-soft); color: var(--gold); }
+.section-h .textbtn { margin-left: 8px; }
 .parbtn { border: 1px dashed var(--line); color: var(--muted); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .parbtn:hover { border-color: var(--gold); color: var(--gold); }
 .parbtn.on { border-style: solid; }
@@ -644,6 +673,8 @@ function planList(d) {
 const fixedList = d => [...S.tasks.values()].filter(t => !t.done && t.time && t.date === d).sort((a, b) => timeMin(a.time) - timeMin(b.time));
 const nextOrder = d => 1 + Math.max(-1, ...[...S.tasks.values()].filter(t => t.date === d && t.order != null).map(t => t.order));
 
+const MAX_LANES = 3;
+const laneOf = t => Math.min(MAX_LANES - 1, Math.max(0, t.lane ?? (t.par ? 1 : 0)));
 function planDay(d) {
   const st = S.settings, buf = Math.max(0, +st.buffer || 0), dayEnd = endMin();
   const isToday = d === todayStr();
@@ -667,23 +698,20 @@ function planDay(d) {
     if (at !== undefined) { busy.push({ routine: true, t: { id: '__routine' }, start: at, end: at + dur }); cursor = at + dur + buf; }
   }
   const overflow = [];
-  let lead = null;
+  // Each lane (列) is its own queue in priority order; fixed blocks (予定・固定タスク) block every lane.
+  // Tasks in different lanes run at the same time.
+  const laneCur = [], laneFull = [];
+  const fitL = (dur, from, lane) => { const rel = busy.filter(b => b.lane === undefined || b.lane === lane);
+    return [from, ...rel.map(b => b.end + buf)].filter(c => c >= from).sort((a, b) => a - b)
+      .find(c => c + dur <= dayEnd && rel.every(b => c >= b.end + buf || c + dur + buf <= b.start)); };
   for (const t of [...S.tasks.values()].filter(t => !t.done && !t.time && t.date === d).sort(byOrder)) {
-    const dur = t.dur || 30;
-    // "同時に進める": starts together with the task before it (e.g. work while waiting on something else).
-    if (t.par && lead && !overflow.length) {
-      const at = lead.start, end = at + dur;
-      if (end <= dayEnd && busy.filter(b => b.fixed || b.routine).every(b => at >= b.end + buf || end + buf <= b.start)) {
-        busy.push({ t, start: at, end, group: lead.group }); cursor = Math.max(cursor, end + buf); continue;
-      }
-    }
-    const at = overflow.length ? undefined : fit(dur, cursor);
-    if (at === undefined) { overflow.push(t); continue; }
-    lead = { t, start: at, end: at + dur, group: t.id };
-    busy.push(lead); cursor = at + dur + buf;
+    const dur = t.dur || 30, lane = laneOf(t);
+    const at = laneFull[lane] ? undefined : fitL(dur, laneCur[lane] ?? cursor, lane);
+    if (at === undefined) { overflow.push(t); laneFull[lane] = true; continue; }
+    busy.push({ t, start: at, end: at + dur, lane }); laneCur[lane] = at + dur + buf;
   }
   const done = [...S.tasks.values()].filter(t => t.done && t.date === d).sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
-  return { items: busy.sort((a, b) => a.start - b.start || (a.group && a.group === b.group ? (a.t.order ?? 0) - (b.t.order ?? 0) : 0)), overflow, done, isToday, routines, rDone, rOpen, nights, nDone, nOpen, allDay: cal.allDay, calDone };
+  return { items: busy.sort((a, b) => a.start - b.start || (a.lane || 0) - (b.lane || 0)), overflow, done, isToday, routines, rDone, rOpen, nights, nDone, nOpen, allDay: cal.allDay, calDone };
 }
 
 // ---------- moon ----------
@@ -723,7 +751,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/10-1';
+const APP_VER = '12/10-2';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -789,7 +817,7 @@ function itemHTML(it, now, cur, o = {}) {
   return `<li class="item${t.time ? ' appt' : ' flex'}${past ? ' past' : ''}${cur ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}" data-id="${t.id}">
     <div class="time mono">${fmt(it.start)}<small>${fmt(it.end)}</small></div>
     <button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button>
-    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span>${markLine(t)}</button>${(() => { const x = openBtn(t.title, t.note) + (t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : '') + (o.parBtn ? `<button class="parbtn${t.par ? ' on' : ''}" data-act="par" data-id="${t.id}">${t.par ? '同時をやめる' : '⇉ 前と同時に'}</button>` : ''); return x ? `<span class="btns">${x}</span>` : ''; })()}</div>${t.time || o.noGrip ? '' : GRIP}
+    <div class="bodywrap"><button class="body" data-act="edit" data-id="${t.id}"><span class="title">${esc(plain(t.title))}</span><span class="meta">${cur ? `<span class="chip cur">${cur}</span>` : ''}${past ? '<span class="chip late">時間が過ぎています</span>' : ''}${t.time ? '<span class="chip appt">予定</span>' : ''}<span class="chip">${durTxt(t.dur || 30)}</span>${it.lane ? `<span class="chip lane">列${it.lane + 1}</span>` : ''}${t.fromDaily ? '<span class="chip rt">毎日</span>' : ''}${t.note ? '<span class="chip memo">メモあり</span>' : ''}</span>${markLine(t)}</button>${(() => { const x = openBtn(t.title, t.note) + (t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : '') + (o.parBtn ? `<button class="parbtn${t.par ? ' on' : ''}" data-act="par" data-id="${t.id}">${t.par ? '同時をやめる' : '⇉ 前と同時に'}</button>` : ''); return x ? `<span class="btns">${x}</span>` : ''; })()}</div>${t.time || o.noGrip ? '' : GRIP}
   </li>`;
 }
 function routineCardHTML(P, k = 'am') {
@@ -802,6 +830,38 @@ function routineCardHTML(P, k = 'am') {
     <ul class="rlist" id="rtsort-card-${k}" data-k="${k}">${R.map(r => { const on = !!dn[r.id]; return `<li class="${on ? 'done' : ''}" data-rid="${esc(r.id)}"><button class="check${on ? ' on' : ''}" data-act="rtToggle" data-k="${k}" data-rid="${esc(r.id)}" aria-label="「${esc(r.title)}」を${on ? '未完了に戻す' : '完了にする'}"></button><span class="title">${esc(plain(r.title))} ${openBtn(r.title)}</span><span class="mono">${durTxt(r.dur || 10)}</span>${R.length > 1 ? GRIP : '<span></span>'}</li>`; }).join('')}</ul>
   </details>`;
 }
+// Day grid: time axis on the left, one column per lane, blocks sized by duration.
+const GSC = 1.6; // px per minute
+function gridHTML(P, now) {
+  const items = P.items; if (!items.length) return '';
+  const lanesUsed = Math.max(0, ...items.filter(i => i.lane !== undefined).map(i => i.lane));
+  const nl = Math.min(MAX_LANES, Math.max(2, lanesUsed + 2));
+  let top = Math.min(...items.map(i => i.start)); if (now != null) top = Math.min(top, now);
+  top = Math.floor(top / 60) * 60;
+  const bottom = Math.ceil((Math.max(...items.map(i => i.end)) + 30) / 60) * 60;
+  const y = m => (m - top) * GSC, H = y(bottom);
+  let axis = '';
+  for (let m = top; m <= bottom; m += 30) axis += `<div class="g-tick${m % 60 ? ' half' : ''}" style="top:${y(m)}px">${m % 60 ? '' : `<span class="mono">${fmt(m)}</span>`}</div>`;
+  const cur = it => now != null && it.start <= now && it.end > now;
+  const blk = it => {
+    const h = Math.max(18, (it.end - it.start) * GSC - 3), tiny = h < 34, t = it.t;
+    const past = now != null && it.end <= now;
+    return `<div class="gb${it.lane === undefined ? ' fixed' : ' flex'}${tiny ? ' tiny' : ''}${past ? ' past' : ''}${cur(it) ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}${it.cal ? ' cal' : it.routine ? ' routine' : t.time ? ' appt' : ''}" ${it.lane !== undefined || (t.time && !it.cal) ? `data-id="${t.id}"` : ''} style="height:${h}px${it.lane === undefined ? `;top:${y(it.start)}px` : ''}">${
+      it.cal ? `<button class="check" data-act="calToggle" data-cid="${esc(it.ev.id)}" aria-label="「${esc(t.title)}」を終わったことにする"></button><div class="gbody"><span class="gt">${esc(t.title)}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}</span>${meetBtn(it.ev.link)}</div>`
+      : it.routine ? `<button class="gbody" data-act="rtJump" data-k="${it.kind || 'am'}"><span class="gt">${RK[it.kind || 'am'].label}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}</span></button>`
+      : `<button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="gbody" data-act="edit" data-id="${t.id}"><span class="gt">${esc(plain(t.title))}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}・${durTxt(t.dur || 30)}</span></button>${openBtn(t.title, t.note)}`}</div>`;
+  };
+  let lanes = '';
+  for (let L = 0; L < nl; L++) {
+    let pos = top, col = '';
+    items.filter(i => i.lane === L).forEach(it => { if (it.start > pos) col += `<div class="gsp" style="height:${y(it.start) - y(pos)}px"></div>`; col += blk(it); pos = it.end; });
+    lanes += `<div class="glane" data-lane="${L}"><div class="glane-h">${L ? `列${L + 1}（同時に進める）` : '列1'}</div><div class="glane-b" data-lane="${L}" style="min-height:${H}px">${col}</div></div>`;
+  }
+  const fixed = items.filter(i => i.lane === undefined).map(blk).join('');
+  const nowLine = now != null && now >= top && now <= bottom ? `<div class="g-now" style="top:${y(now)}px"><span class="mono">${fmt(now)}</span></div>` : '';
+  return `<div class="gwrap"><div class="gaxis" style="height:${H}px">${axis}</div><div class="gcols" style="--nl:${nl}"><div class="glanes">${lanes}</div><div class="gfixed" style="height:${H}px">${fixed}</div>${nowLine}</div></div>`;
+}
+const flowView = () => { try { return localStorage.getItem('dandori.flowView') || 'grid'; } catch (e) { return 'grid'; } };
 // The day after "start": one timed list
 function renderFlow(d) {
   const P = planDay(d), now = P.isToday ? nowMin() : null;
@@ -809,12 +869,15 @@ function renderFlow(d) {
   h += exampleNotice();
   h += routineCardHTML(P);
   const finish = P.items.length ? Math.max(...P.items.map(i => i.end)) : null;
-  h += `<div class="section-h"><h3>${P.isToday ? 'この順番で進めます' : 'この日の流れ'}</h3>${finish != null ? `<span class="label">終わる見込み <span class="mono">${fmt(finish)}</span></span>` : ''}</div>`;
+  const grid = flowView() === 'grid';
+  h += `<div class="section-h"><h3>${P.isToday ? 'この順番で進めます' : 'この日の流れ'}</h3>${finish != null ? `<span class="label">終わる見込み <span class="mono">${fmt(finish)}</span></span>` : ''}<button class="textbtn" data-act="flowView">${grid ? 'リストで見る' : '時間軸で見る'}</button></div>`;
   h += allDayHTML(P.allDay || []);
   if (calOn()) h += `<div class="linkrow"><span>${S.cal[d] && S.cal[d].at ? `Googleカレンダー ${hm(S.cal[d].at)}に読み込み${S.cal[d].failed ? '（失敗・前回の内容を表示中）' : ''}` : 'Googleカレンダーを読み込み中…'}</span><button class="textbtn" data-act="calRefresh">予定を更新</button></div>`;
-  if (P.items.length) h += `<p class="note" style="text-align:left;margin-top:-8px">⠿ を掴むと順番を入れ替えられます。開始時刻やかかる時間は、タスクをタップすると変えられます。待ち時間がある作業の横で進めたいものは「⇉ 前と同時に」を押すと、ひとつ前のやることと同じ時間に並びます。</p>`;
+  if (P.items.length) h += grid ? `<p class="note" style="text-align:left;margin-top:-8px">やることを長押しで掴んで、上下に動かすと順番、<b>横の列に動かすと同時進行</b>になります。列ごとに上から順に進みます。タップで内容や時間を変えられます。</p>` : `<p class="note" style="text-align:left;margin-top:-8px">⠿ を掴むと順番を入れ替えられます。開始時刻やかかる時間は、タスクをタップすると変えられます。</p>`;
   if (!P.items.length) {
     h += `<div class="empty"><b>${P.done.length ? '今日のやることは、すべて終わりました' : 'やることはまだありません'}</b><span>${P.done.length ? 'おつかれさまでした。明日の準備をしておきましょう。' : '下の＋から追加すると、この一覧の最後に入ります。'}</span></div>`;
+  } else if (grid) {
+    h += gridHTML(P, now);
   } else {
     const curIdx = P.isToday ? P.items.findIndex(i => i.end > now) : -1;
     const curGroup = curIdx >= 0 ? P.items[curIdx].group : null;
@@ -838,7 +901,7 @@ function renderFlow(d) {
       }
       const cur = curOf(it0, b.list[0][1]);
       const isFlex = !it0.routine && !it0.cal && !it0.t.time;
-      rows += it0.routine ? routineRowHTML(it0, P, cur) : it0.cal ? calRowHTML(it0, now, cur) : itemHTML(it0, now, cur, { parBtn: isFlex && flexSeen });
+      rows += it0.routine ? routineRowHTML(it0, P, cur) : it0.cal ? calRowHTML(it0, now, cur) : itemHTML(it0, now, cur);
       if (isFlex) flexSeen = true;
     });
     h += `<ol class="timeline" id="sortFlow">${rows}</ol>`;
@@ -1286,6 +1349,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 
 // ---------- drag to reorder ----------
 // Save the new order of untimed tasks from the order of rows on screen; timed appointments keep their times.
+// Dropped into a lane of the day grid: the task joins that lane; order inside each lane follows the screen.
+function laneDrop(e) {
+  const id = e.item.dataset.id, t = S.tasks.get(id), L = +e.to.dataset.lane;
+  if (t) putTask({ ...t, lane: L, par: false, ...(e.from.id === 'waitList' ? { wait: false, date: S.viewDate, time: null } : {}) }, true);
+  document.querySelectorAll('.glane-b').forEach(col => {
+    const ln = +col.dataset.lane;
+    [...col.querySelectorAll('.gb.flex[data-id]')].forEach((el, k) => { const x = S.tasks.get(el.dataset.id); const o = k * MAX_LANES + ln; if (x && !x.time && (x.order !== o || laneOf(x) !== ln)) putTask({ ...x, order: o, lane: ln, par: false }, true); });
+  });
+  S.fresh = id; S.pendingRender = false; render();
+  toast(e.from !== e.to && e.from.classList.contains('glane-b') ? (L ? `列${L + 1}に移しました（同時に進めます）` : '列1に戻しました') : e.from.id === 'waitList' ? 'やることに入れました' : '順番を入れ替えました');
+}
 function applyDomOrder(el) {
   const d = S.viewDate, ids = [...el.querySelectorAll('[data-id]')].filter(x => x.matches('li')).map(x => x.dataset.id);
   const all = [...S.tasks.values()].filter(t => !t.done && !t.time && t.date && carries(t, d, todayStr())).sort(byOrder);
@@ -1302,6 +1376,7 @@ function wireDrag() {
     group: 'dandori',
     onEnd: e => {
       S.dragging = false; document.body.classList.remove('drag-on');
+      if (e.to && e.to.classList.contains('glane-b')) { laneDrop(e); return; }
       const id = e.item.dataset.id, t = S.tasks.get(id);
       if (e.from !== e.to && t) {
         if (e.to.id === 'waitList') { S.pendingRender = false; moveToWait(id); return; }
@@ -1314,8 +1389,10 @@ function wireDrag() {
   };
   const plan = document.getElementById('sortPlan'); if (plan) Sortable.create(plan, opts);
   const flow = document.getElementById('sortFlow'); if (flow) Sortable.create(flow, { ...opts, draggable: '.item.flex, .pargroup' });
+  const lanes = document.querySelectorAll('.glane-b');
+  lanes.forEach(el => Sortable.create(el, { ...opts, handle: '.gb', draggable: '.gb.flex', filter: '.check, a, .gsp', preventOnFilter: false, delay: 220, delayOnTouchOnly: true, fallbackTolerance: 6 }));
   const wl = document.getElementById('waitList');
-  if (wl && S.view === 'today' && (plan || flow)) Sortable.create(wl, { ...opts, sort: false });
+  if (wl && S.view === 'today' && (plan || flow || lanes.length)) Sortable.create(wl, { ...opts, sort: false });
   // Fixed tasks (morning / night / daily): dragging saves the order itself, so it stays the same every day.
   document.querySelectorAll('[id^="rtsort-"]').forEach(el => Sortable.create(el, {
     ...opts, group: 'rt-' + el.id, draggable: 'li',
@@ -1424,6 +1501,7 @@ $('#main').addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act, t0 = todayStr();
   if (act === 'toggle') toggleDone(id);
   else if (act === 'mark') askMark(id);
+  else if (act === 'flowView') { try { localStorage.setItem('dandori.flowView', flowView() === 'grid' ? 'list' : 'grid'); } catch (e) {} render(); }
   else if (act === 'par') { const t = S.tasks.get(id); if (t) { S.fresh = id; putTask({ ...t, par: !t.par }); toast(t.par ? '同時をやめて、前のやることの後に並べました' : 'ひとつ前のやることと同時に進めます'); } }
   else if (act === 'edit') openSheet(id);
   else if (act === 'prev') { S.viewDate = addDays(S.viewDate, -1); render(); }

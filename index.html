@@ -315,10 +315,13 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 .gb.flex { cursor: grab; }
 .gb .check { width: 20px; height: 20px; flex: none; margin-top: 1px; }
 .gb .gbody { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; display: grid; gap: 1px; }
-.gb .gt { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
-.gb .gm { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gb .gt { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; word-break: break-word; line-height: 17px; }
+.gb { flex-wrap: wrap; }
+.gb .gbody { flex-basis: 0; }
+.gb .meet, .gb .open { margin-left: 26px; }
+.gb .gm { font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; }
 .gb.tiny { padding-top: 1px; padding-bottom: 1px; align-items: center; }
-.gb.tiny .gt { -webkit-line-clamp: 1; font-size: 12px; } .gb.tiny .gm, .gb.tiny .meet, .gb.tiny .open { display: none; }
+.gb.tiny .gt { font-size: 12px; }
 .gb .meet, .gb .open { font-size: 11px; padding: 2px 8px; }
 .gb.cur { box-shadow: 0 0 0 2px var(--gold); }
 .gb.past { opacity: .55; }
@@ -328,6 +331,9 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 .gfixed .gb.routine { border-left-color: var(--ok, #4f9a6a); background: var(--ok-soft); }
 .g-now { position: absolute; left: -46px; right: 0; height: 0; border-top: 2px solid var(--warn); margin-top: 26px; z-index: 3; pointer-events: none; }
 .g-now span { position: absolute; left: 0; top: -9px; font-size: 11px; font-weight: 700; color: var(--warn); background: var(--bg); padding: 0 2px; }
+.loglink { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin: 4px 0 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13.5px; text-align: left; cursor: pointer; }
+.loglink b { color: var(--ink); }
+.loglink:hover { border-color: var(--gold); color: var(--ink); }
 .chip.lane { background: var(--gold-soft); color: var(--gold); }
 .section-h .textbtn { margin-left: 8px; }
 .parbtn { border: 1px dashed var(--line); color: var(--muted); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -380,7 +386,7 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 
 /* Bottom nav */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)); }
-.nav .in { max-width: 460px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr auto 1fr; align-items: center; gap: 4px; }
+.nav .in { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr auto 1fr 1fr; align-items: center; gap: 4px; }
 .nav button { border: 0; background: none; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 11px; color: var(--muted); font-weight: 500; }
 .nav button svg { width: 22px; height: 22px; }
 .nav button[aria-current="page"] { color: var(--ink); }
@@ -445,6 +451,10 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
     </button>
     <button class="add" id="addBtn" aria-label="やることを追加">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button data-view="log">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      記録
     </button>
     <button data-view="settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
@@ -756,7 +766,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/10-3';
+const APP_VER = '12/10-4';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -835,8 +845,32 @@ function routineCardHTML(P, k = 'am') {
     <ul class="rlist" id="rtsort-card-${k}" data-k="${k}">${R.map(r => { const on = !!dn[r.id]; return `<li class="${on ? 'done' : ''}" data-rid="${esc(r.id)}"><button class="check${on ? ' on' : ''}" data-act="rtToggle" data-k="${k}" data-rid="${esc(r.id)}" aria-label="「${esc(r.title)}」を${on ? '未完了に戻す' : '完了にする'}"></button><span class="title">${esc(plain(r.title))} ${openBtn(r.title)}</span><span class="mono">${durTxt(r.dur || 10)}</span>${R.length > 1 ? GRIP : '<span></span>'}</li>`; }).join('')}</ul>
   </details>`;
 }
+const doneCount = P => P.done.length + P.calDone.length + (P.routines.length && !P.rOpen.length ? 1 : 0) + (P.nights.length && !P.nOpen.length ? 1 : 0);
+function doneHTML(P) {
+  let h = '';
+  const rAll = P.routines.length && !P.rOpen.length, nAll = P.nights.length && !P.nOpen.length;
+  if (P.done.length || rAll || nAll || P.calDone.length) {
+    const rtLog = (R, dn, label) => `<li><span class="mono muted">${hm(Math.max(...R.map(r => dn[r.id] || 0)))}</span><span class="rt-ico" aria-hidden="true">${LOOP_SVG}</span><span>${label}（${R.length}つ）</span></li>`;
+    const rLog = (rAll ? rtLog(P.routines, P.rDone, '朝の固定タスク') : '') + (nAll ? rtLog(P.nights, P.nDone, '夜の固定タスク') : '');
+    h += `<section class="panel"><h3>終わったこと（${doneCount(P)}）</h3><ul class="donelog">${rLog}${[
+      ...P.done.map(t => ({ at: t.doneAt || 0, html: `<li><span class="mono muted">${hm(t.doneAt)}</span><button class="check on" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を未完了に戻す"></button><span>${esc(plain(t.title))}${t.fromDaily && t.mark ? `<span class="markline">しおり：${esc(t.mark)}</span>` : ''}</span>${t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : ''}</li>` })),
+      ...P.calDone.map(c => ({ at: c.doneAt, html: `<li><span class="mono muted">${hm(c.doneAt)}</span><button class="check on" data-act="calToggle" data-cid="${esc(c.ev.id)}" aria-label="「${esc(c.ev.title)}」を未完了に戻す"></button><span>${esc(c.ev.title)}</span></li>` })),
+    ].sort((a, b) => a.at - b.at).map(x => x.html).join('')}</ul></section>`;
+  }
+  return h;
+}
+// The record page: what got done today and what was sent to tomorrow, kept off the today screen.
+function renderLog() {
+  const t0 = todayStr(), P = planDay(t0), later = laterList();
+  let h = `<div class="intro"><h1>今日の記録</h1><p class="lead" style="margin:4px 0 0;color:var(--muted)">${dateLabel(t0)}</p></div>`;
+  if (!doneCount(P) && !later.length) return h + `<div class="empty"><b>まだ記録はありません</b><span>終わったことと、明日に回したことがここに出ます。</span></div>`;
+  h += doneHTML(P);
+  if (later.length) h += `<section class="panel"><h3>明日に回したこと（${later.length}）</h3><ul class="laterlist">${later.map(t => `<li><span class="title">${esc(t.title)}${t.time ? ` <span class="chip appt">${t.time}〜</span>` : ''}</span><span class="sub">${durTxt(t.dur || 30)}</span><button class="btn small gold" data-act="pullToday" data-id="${t.id}">今日やる</button></li>`).join('')}</ul></section>`;
+  return h;
+}
 // Day grid: time axis on the left, one column per lane, blocks sized by duration.
 const GSC = 1.6; // px per minute
+const fmtS = m => fmt(m).replace(/^0(?=\d:)/, '');
 function gridHTML(P, now) {
   const items = P.items; if (!items.length) return '';
   const lanesUsed = Math.max(0, ...items.filter(i => i.lane !== undefined).map(i => i.lane));
@@ -850,12 +884,15 @@ function gridHTML(P, now) {
   for (let m = top; m <= bottom; m += 30) axis += `<div class="g-tick${m % 60 ? ' half' : ''}" style="top:${y(m)}px">${m % 60 ? '' : `<span class="mono">${fmt(m)}</span>`}</div>`;
   const cur = it => now != null && it.start <= now && it.end > now;
   const blk = it => {
-    const h = Math.max(18, (it.end - it.start) * GSC - 3), tiny = h < 34, t = it.t;
+    const h = Math.max(18, (it.end - it.start) * GSC - 3), tiny = h < 30, t = it.t;
+    // Fit the text to the block: time only when there is room, title lines by height, buttons on tall blocks.
+    const showTime = h >= 40, lines = Math.max(1, Math.floor((h - 8 - (showTime ? 15 : 0)) / 17)), roomy = h >= 62;
+    const tm = `<span class="gm mono">${fmtS(it.start)}–${fmtS(it.end)}</span>`;
     const past = now != null && it.end <= now;
     return `<div class="gb${it.lane === undefined ? ' fixed' : ' flex'}${tiny ? ' tiny' : ''}${past ? ' past' : ''}${cur(it) ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}${it.cal ? ' cal' : it.routine ? ' routine' : t.time ? ' appt' : ''}" ${it.lane !== undefined || (t.time && !it.cal) ? `data-id="${t.id}"` : ''} style="height:${h}px${it.lane === undefined ? `;top:${y(it.start)}px` : ''}">${
-      it.cal ? `<button class="check" data-act="calToggle" data-cid="${esc(it.ev.id)}" aria-label="「${esc(t.title)}」を終わったことにする"></button><div class="gbody"><span class="gt">${esc(t.title)}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}</span>${meetBtn(it.ev.link)}</div>`
-      : it.routine ? `<button class="gbody" data-act="rtJump" data-k="${it.kind || 'am'}"><span class="gt">${RK[it.kind || 'am'].label}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}</span></button>`
-      : `<button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="gbody" data-act="edit" data-id="${t.id}"><span class="gt">${esc(plain(t.title))}</span><span class="gm mono">${fmt(it.start)}–${fmt(it.end)}・${durTxt(t.dur || 30)}</span></button>${openBtn(t.title, t.note)}`}</div>`;
+      it.cal ? `<button class="check" data-act="calToggle" data-cid="${esc(it.ev.id)}" aria-label="「${esc(t.title)}」を終わったことにする"></button><div class="gbody"><span class="gt" style="-webkit-line-clamp:${lines}">${esc(t.title)}</span>${showTime ? tm : ''}</div>${h >= 30 ? meetBtn(it.ev.link) : ''}`
+      : it.routine ? `<button class="gbody" data-act="rtJump" data-k="${it.kind || 'am'}"><span class="gt" style="-webkit-line-clamp:${lines}">${RK[it.kind || 'am'].label}</span>${showTime ? tm : ''}</button>`
+      : `<button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="gbody" data-act="edit" data-id="${t.id}"><span class="gt" style="-webkit-line-clamp:${lines}">${esc(plain(t.title))}</span>${showTime ? tm : ''}</button>${roomy ? openBtn(t.title, t.note) : ''}`}</div>`;
   };
   let lanes = '';
   for (let L = 0; L < nl; L++) {
@@ -918,20 +955,13 @@ function renderFlow(d) {
       <div class="row"><select class="dursel" id="flow-dur" aria-label="かかる時間">${durOptions(30)}</select><button class="btn small soft" data-act="flowAdd" data-pos="next">次にやる</button><button class="btn small gold" data-act="flowAdd" data-pos="last">最後に追加</button></div>
     </div>`;
   }
-  if (P.isToday) h += laterHTML();
   h += routineCardHTML(P, 'pm');
   if (P.overflow.length) {
     h += `<div class="notice"><div><b>締め切り（${esc(S.settings.dayEnd)}）までに入りきらないことがあります。</b></div><ul>${P.overflow.map(t => `<li>${esc(t.title)}（${durTxt(t.dur || 30)}）</li>`).join('')}</ul><div class="acts"><button class="btn small gold" data-act="overflowTmr">まとめて明日へ</button></div></div>`;
   }
-  const rAll = P.routines.length && !P.rOpen.length, nAll = P.nights.length && !P.nOpen.length;
-  if (P.done.length || rAll || nAll || P.calDone.length) {
-    const rtLog = (R, dn, label) => `<li><span class="mono muted">${hm(Math.max(...R.map(r => dn[r.id] || 0)))}</span><span class="rt-ico" aria-hidden="true">${LOOP_SVG}</span><span>${label}（${R.length}つ）</span></li>`;
-    const rLog = (rAll ? rtLog(P.routines, P.rDone, '朝の固定タスク') : '') + (nAll ? rtLog(P.nights, P.nDone, '夜の固定タスク') : '');
-    h += `<details class="fold"${P.isToday ? '' : ' open'}><summary>終わったこと（${P.done.length + P.calDone.length + (rAll ? 1 : 0) + (nAll ? 1 : 0)}）</summary><div class="inner"><ul class="donelog">${rLog}${[
-      ...P.done.map(t => ({ at: t.doneAt || 0, html: `<li><span class="mono muted">${hm(t.doneAt)}</span><button class="check on" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を未完了に戻す"></button><span>${esc(plain(t.title))}${t.fromDaily && t.mark ? `<span class="markline">しおり：${esc(t.mark)}</span>` : ''}</span>${t.fromDaily ? `<button class="markbtn" data-act="mark" data-id="${t.id}">しおり</button>` : ''}</li>` })),
-      ...P.calDone.map(c => ({ at: c.doneAt, html: `<li><span class="mono muted">${hm(c.doneAt)}</span><button class="check on" data-act="calToggle" data-cid="${esc(c.ev.id)}" aria-label="「${esc(c.ev.title)}」を未完了に戻す"></button><span>${esc(c.ev.title)}</span></li>` })),
-    ].sort((a, b) => a.at - b.at).map(x => x.html).join('')}</ul></div></details>`;
-  }
+  const doneN = doneCount(P), laterN = P.isToday ? laterList().length : 0;
+  if (!P.isToday) h += doneHTML(P, true);
+  else if (doneN || laterN) h += `<button class="loglink" data-act="goLog"><span>${doneN ? `終わったこと <b>${doneN}</b>` : ''}${doneN && laterN ? '・' : ''}${laterN ? `明日に回したこと <b>${laterN}</b>` : ''}</span><span>記録を見る →</span></button>`;
   if (P.isToday) h += `<div class="btnrow"><button class="btn soft" data-act="replan">順番を変える</button><button class="btn soft" data-act="next">明日の準備をする →</button></div>`;
   h += modeLine();
   return h;
@@ -1033,7 +1063,7 @@ function renderSettings() {
 function render() {
   const main = $('#main'), a = document.activeElement;
   if (S.dragging || (a && main.contains(a) && a.matches('input, select, textarea'))) { S.pendingRender = true; return; }
-  main.innerHTML = waitPanelHTML() + '<div class="col">' + importNotice() + (S.view === 'settings' ? renderSettings() : S.view === 'upcoming' ? renderUpcoming() : renderToday()) + '</div>';
+  main.innerHTML = waitPanelHTML() + '<div class="col">' + importNotice() + (S.view === 'settings' ? renderSettings() : S.view === 'upcoming' ? renderUpcoming() : S.view === 'log' ? renderLog() : renderToday()) + '</div>';
   wireDrag();
   const qr = document.getElementById('joinQR');
   if (qr && window.QRCode) { try { new QRCode(qr, { text: joinLink(), width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); } catch (e) {} }
@@ -1215,9 +1245,9 @@ function calRowHTML(it, now, cur) {
 }
 
 // ---------- tasks sent to tomorrow, pulled back to today ----------
+const laterList = () => { const t1 = addDays(todayStr(), 1); return [...S.tasks.values()].filter(t => !t.done && t.date === t1).sort(byOrder); };
 function laterHTML() {
-  const t1 = addDays(todayStr(), 1);
-  const list = [...S.tasks.values()].filter(t => !t.done && t.date === t1).sort(byOrder);
+  const list = laterList();
   if (!list.length) return '';
   return `<details class="fold" id="laterFold"${S.laterOpen ? ' open' : ''}><summary>明日に回したこと（${list.length}）</summary><div class="inner"><ul class="laterlist">${list.map(t => `<li><span class="title">${esc(t.title)}${t.time ? ` <span class="chip appt">${t.time}〜</span>` : ''}</span><span class="sub">${durTxt(t.dur || 30)}</span><button class="btn small gold" data-act="pullToday" data-id="${t.id}">今日やる</button></li>`).join('')}</ul></div></details>`;
 }
@@ -1512,6 +1542,7 @@ $('#main').addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act, t0 = todayStr();
   if (act === 'toggle') toggleDone(id);
   else if (act === 'mark') askMark(id);
+  else if (act === 'goLog') { S.view = 'log'; render(); window.scrollTo(0, 0); }
   else if (act === 'flowView') { try { localStorage.setItem('dandori.flowView', flowView() === 'grid' ? 'list' : 'grid'); } catch (e) {} render(); }
   else if (act === 'par') { const t = S.tasks.get(id); if (t) { S.fresh = id; putTask({ ...t, par: !t.par }); toast(t.par ? '同時をやめて、前のやることの後に並べました' : 'ひとつ前のやることと同時に進めます'); } }
   else if (act === 'edit') openSheet(id);

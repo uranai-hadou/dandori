@@ -319,9 +319,12 @@ body.drag-on .glanes { grid-template-columns: repeat(var(--nl2), minmax(0,1fr));
 .gb .check { width: 20px; height: 20px; flex: none; margin-top: 1px; }
 .gb .gbody { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; display: grid; gap: 1px; }
 .gb .gt { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; word-break: break-word; line-height: 17px; }
-.gb { flex-wrap: wrap; }
+.gb { flex-wrap: nowrap; }
 .gb .gbody { flex-basis: 0; }
-.gb .meet, .gb .open { margin-left: 26px; }
+.gb .meet { flex: none; line-height: 14px; }
+.gb.tiny .open { padding: 0 4px; }
+.glane { container-type: inline-size; }
+@container (max-width: 175px) { .gb .open { font-size: 0; gap: 0; padding-inline: 4px; } .gb .open::after { font-size: 12px; } }
 .gb .gm { font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; }
 .gb.tiny { padding-top: 1px; padding-bottom: 1px; align-items: center; }
 .gb.tiny .gt { font-size: 12px; }
@@ -561,12 +564,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const URL_RE = /https?:\/\/[^\s\u3000]+/;
 // Tasks whose name has one of these words open that page even without a pasted link.
 const AUTO_LINKS = [
-  [/写経|社協|社教|社経|写教|しゃきょう/, 'https://claude.ai/artifact/E2c7TESoPsnk2g2KiCenZF'],
+  [/写経|社協|社教|社経|写教|しゃきょう|音読/, 'https://claude.ai/artifact/E2c7TESoPsnk2g2KiCenZF'],
   [/インサイト|いんさいと/, 'https://drive.google.com/drive/folders/1Xi8JSw8AKtl8CityeM8yZMkn6BYnBFa7?usp=drive_link'],
 ];
 const urlOf = s => { const v = String(s || ''), m = v.match(URL_RE); if (m) return m[0]; const a = AUTO_LINKS.find(([re]) => re.test(v)); return a ? a[1] : ''; };
 const plain = s => { const v = String(s ?? ''), w = v.replace(URL_RE, '').replace(/\s{2,}/g, ' ').trim(); return w || v; };
-const openBtn = (...ss) => { const u = ss.map(urlOf).find(Boolean); return u ? `<a class="meet open" href="${esc(u)}" target="_blank" rel="noopener">開く</a>` : ''; };
+const openBtn = (...ss) => { const u = ss.map(s => String(s || '').match(URL_RE)?.[0]).find(Boolean) || ss.map(urlOf).find(Boolean); return u ? `<a class="meet open" href="${esc(u)}" target="_blank" rel="noopener">開く</a>` : ''; };
 const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const dateLabel = s => { const d = parseYmd(s); return `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
 const relLabel = s => { const t = todayStr(); return s === t ? '今日' : s === addDays(t, 1) ? '明日' : s === addDays(t, -1) ? '昨日' : ''; };
@@ -770,7 +773,7 @@ function exampleNotice() {
   if (![...S.tasks.values()].some(t => t.example) && !(S.settings.routines || []).some(isEx)) return '';
   return `<div class="notice gold"><div>「（例）」は使い方を見るためのサンプルです。試したら消してください。</div><div class="acts"><button class="btn small soft" data-act="clearEx">サンプルをすべて消す</button></div></div>`;
 }
-const APP_VER = '12/10-5';
+const APP_VER = '12/14-1';
 const modeLine = () => `<div class="modeline">${S.mode === 'cloud' ? 'クラウドに保存中（スマホでもパソコンでも同じ内容）' : S.mode === 'local' ? (syncOn() ? syncLine() : '<b>この端末はまだ同期していません</b>（この端末の中だけに保存中）。<button class="btn small gold" data-act="goJoin" style="margin:6px 0 0">もう1台とつなぐ</button>') : '接続しています…'}<br><span style="opacity:.6">版：${APP_VER}・${location.hostname.includes('github.io') ? 'ウェブ版' : 'claude.ai版'}</span></div>`;
 
 // Morning check-in (today before starting) and evening prep (future days)
@@ -890,14 +893,14 @@ function gridHTML(P, now) {
   const cur = it => now != null && it.start <= now && it.end > now;
   const blk = it => {
     const h = Math.max(18, (it.end - it.start) * GSC - 3), tiny = h < 30, t = it.t;
-    // Fit the text to the block: time only when there is room, title lines by height, buttons on tall blocks.
-    const showTime = h >= 40, lines = Math.max(1, Math.floor((h - 8 - (showTime ? 15 : 0)) / 17)), roomy = h >= 62;
+    // Fit the text to the block: time only when there is room, title lines by height.
+    const showTime = h >= 40, lines = Math.max(1, Math.floor((h - 8 - (showTime ? 15 : 0)) / 17));
     const tm = `<span class="gm mono">${fmtS(it.start)}–${fmtS(it.end)}</span>`;
     const past = now != null && it.end <= now;
     return `<div class="gb${it.lane === undefined ? ' fixed' : ' flex'}${tiny ? ' tiny' : ''}${past ? ' past' : ''}${cur(it) ? ' cur' : ''}${S.fresh === t.id ? ' fresh' : ''}${it.cal ? ' cal' : it.routine ? ' routine' : t.time ? ' appt' : ''}" ${it.lane !== undefined || (t.time && !it.cal) ? `data-id="${t.id}"` : ''} style="height:${h}px${it.lane === undefined ? `;top:${y(it.start)}px` : ''}">${
       it.cal ? `<button class="check" data-act="calToggle" data-cid="${esc(it.ev.id)}" aria-label="「${esc(t.title)}」を終わったことにする"></button><div class="gbody"><span class="gt" style="-webkit-line-clamp:${lines}">${esc(t.title)}</span>${showTime ? tm : ''}</div>${h >= 30 ? meetBtn(it.ev.link) : ''}`
       : it.routine ? `<button class="gbody" data-act="rtJump" data-k="${it.kind || 'am'}"><span class="gt" style="-webkit-line-clamp:${lines}">${RK[it.kind || 'am'].label}</span>${showTime ? tm : ''}</button>`
-      : `<button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="gbody" data-act="edit" data-id="${t.id}"><span class="gt" style="-webkit-line-clamp:${lines}">${esc(plain(t.title))}</span>${showTime ? tm : ''}</button>${roomy ? openBtn(t.title, t.note) : ''}`}</div>`;
+      : `<button class="check" data-act="toggle" data-id="${t.id}" aria-label="「${esc(t.title)}」を終わったことにする"></button><button class="gbody" data-act="edit" data-id="${t.id}"><span class="gt" style="-webkit-line-clamp:${lines}">${esc(plain(t.title))}</span>${showTime ? tm : ''}</button>${openBtn(t.title, t.note)}`}</div>`;
   };
   let lanes = '';
   for (let L = 0; L < nl; L++) {
